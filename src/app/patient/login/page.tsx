@@ -31,7 +31,8 @@ function LoginInner() {
   const [hospitalSelectionToken, setHospitalSelectionToken] = useState("");
 
   useEffect(() => {
-    const param = hid ? `hid=${hid}` : slug ? `slug=${slug}` : "";
+    if (!hid && !slug) return;
+    const param = hid ? `hid=${hid}` : `slug=${slug}`;
     fetch(`/api/public/booking?${param}`, { credentials: "include" })
       .then((r) => r.json())
       .then((d) => { if (d.success) setHospital(d.data.hospital); })
