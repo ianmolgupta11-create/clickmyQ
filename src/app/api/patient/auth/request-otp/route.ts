@@ -14,8 +14,6 @@ const schema = z.object({
   channel: z.enum(["whatsapp", "sms"]).optional(),
 });
 
-const COOLDOWN_SECONDS = 60;
-
 export async function POST(req: NextRequest) {
   try {
     const parsed = schema.safeParse(await req.json().catch(() => ({})));
@@ -75,6 +73,17 @@ export async function POST(req: NextRequest) {
 
     // If no valid pending OTP exists (expired, verified, or none), send a new one.
     const result = await requestMobileOTP(digits, channel);
+    const sent = result.sms?.success ?? result.whatsapp?.success ?? false;
+
+    // If neither WhatsApp nor SMS delivered the OTP, return an error so the
+    // frontend knows delivery failed instead of silently showing "OTP sent".
+    if (!sent) {
+      return errorResponse(
+        result.message || "Failed to send OTP via WhatsApp and SMS. Please check your mobile number and try again.",
+        500
+      );
+    }
+
     return successResponse(
       {
         sent: result.sms?.success ?? result.whatsapp?.success ?? false,
