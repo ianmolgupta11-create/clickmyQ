@@ -60,16 +60,20 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 1-minute cooldown: check if an OTP was created recently
+    // Check if there's already a valid, unverified, non-expired OTP for this mobile.
+    // If yes, reuse it — do NOT send a new SMS/WhatsApp (saves message cost).
     const latestOTP = await findLatestMobileOTP(digits);
-    if (latestOTP) {
-      const createdAt = new Date(latestOTP.expiresAt.getTime() - 10 * 60 * 1000); // expiresAt = createdAt + 10min
-      const elapsed = (Date.now() - createdAt.getTime()) / 1000;
-      if (elapsed < COOLDOWN_SECONDS) {
-        return errorResponse(`Please wait ${Math.ceil(COOLDOWN_SECONDS - elapsed)}s before requesting another OTP`, 429);
-      }
+    if (latestOTP && !latestOTP.verified && latestOTP.expiresAt > new Date()) {
+      return successResponse(
+        {
+          otpAlreadySent: true,
+          maskedMobile: `••••• ${digits.slice(-4)}`,
+        },
+        "OTP already sent. Please verify the code sent to your mobile."
+      );
     }
 
+    // If no valid pending OTP exists (expired, verified, or none), send a new one.
     const result = await requestMobileOTP(digits, channel);
     return successResponse(
       {

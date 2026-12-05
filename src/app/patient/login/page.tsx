@@ -23,6 +23,7 @@ function LoginInner() {
   const [msg, setMsg] = useState("");
   const [resendIn, setResendIn] = useState(0);
   const [otpChannel, setOtpChannel] = useState<"whatsapp" | "sms">("whatsapp");
+  const [otpAlreadySent, setOtpAlreadySent] = useState(false);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [selectionToken, setSelectionToken] = useState("");
   const [candidates, setCandidates] = useState<Array<{ id: string; patientId: string; name: string; age?: number; dateOfBirth?: string }>>([]);
@@ -56,10 +57,20 @@ function LoginInner() {
       });
       const d = await r.json();
       if (d.success) {
-        setStep(2);
-        setOtpChannel(d.data?.channel || "whatsapp");
-        setResendIn(60);
-        setTimeout(() => otpRefs.current[0]?.focus(), 100);
+        // If an OTP was already sent (valid pending OTP reused), go straight to verification
+        // without sending a new SMS/WhatsApp — saves message cost.
+        if (d.data?.otpAlreadySent) {
+          setOtpAlreadySent(true);
+          setStep(2);
+          setOtpChannel(d.data?.channel || "whatsapp");
+          setResendIn(60);
+          setTimeout(() => otpRefs.current[0]?.focus(), 100);
+        } else {
+          setStep(2);
+          setOtpChannel(d.data?.channel || "whatsapp");
+          setResendIn(60);
+          setTimeout(() => otpRefs.current[0]?.focus(), 100);
+        }
       } else setMsg(d.message || "Failed to send OTP");
     } catch { setMsg("Connection error. Please try again."); }
     setBusy(false);
@@ -229,14 +240,19 @@ function LoginInner() {
                     inputMode="numeric"
                     maxLength={10}
                     value={mobile.replace(/\D/g, "").slice(-10)}
-                    onChange={(e) => { setMobile(e.target.value.replace(/\D/g, "").slice(-10)); setMsg(""); }}
+                    onChange={(e) => { setMobile(e.target.value.replace(/\D/g, "").slice(-10)); setMsg(""); setOtpAlreadySent(false); }}
                     onKeyDown={(e) => e.key === "Enter" && requestOtp()}
                     placeholder="9876543210"
                     autoFocus
                   />
                 </div>
                 {msg && <div className="mt-4 text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5">{msg}</div>}
-                <Button className="w-full mt-5" onClick={requestOtp} isLoading={busy} leftIcon={<ShieldCheck className="w-4 h-4" />}>Send OTP</Button>
+                {otpAlreadySent && (
+                  <div className="mt-4 text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5">
+                    An OTP has already been sent to this number. Enter it below to verify, or tap &ldquo;Send OTP&rdquo; to reuse the existing code.
+                  </div>
+                )}
+                <Button className="w-full mt-5" onClick={() => requestOtp()} isLoading={busy} leftIcon={<ShieldCheck className="w-4 h-4" />}>Send OTP</Button>
                 <div className="mt-4 text-sm text-secondary-500 text-center">
                   New patient?{" "}
                   <a href={`/patient/register${hid ? `?hid=${hid}` : slug ? `?slug=${slug}` : ""}`} className="text-primary-600 font-bold hover:underline">Create account</a>
@@ -246,7 +262,7 @@ function LoginInner() {
 
             {candidates.length === 0 && step === 2 && (
               <>
-                <button onClick={() => { setStep(1); setOtp(["", "", "", "", "", ""]); }} className="flex items-center gap-1.5 text-secondary-500 text-sm font-semibold mb-4 hover:text-secondary-700">
+                <button onClick={() => { setStep(1); setOtp(["", "", "", "", "", ""]); setOtpAlreadySent(true); setMsg(""); }} className="flex items-center gap-1.5 text-secondary-500 text-sm font-semibold mb-4 hover:text-secondary-700">
                   <ArrowLeft className="w-4 h-4" /> Change number
                 </button>
                 <div className="mb-5 p-3 rounded-xl border border-white/10 bg-secondary-900/40 text-sm">
